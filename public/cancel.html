@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Checkout Cancelled — Crunchy Payments</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 640px; margin: 60px auto; padding: 0 20px; color: #111827; }
+    .box { border: 1px solid #e5e7eb; border-radius: 10px; padding: 24px; background: #fff; }
+    .muted { color: #6b7280; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>Checkout Cancelled or Interrupted</h1>
+    <p class="muted">
+      You cancelled checkout or closed the payment tab. Your order remains in <strong>pending</strong> until you resume payment or the Stripe Checkout Session expires via webhook (<code>checkout.session.expired</code>).
+    </p>
+    <p><a href="/">Return to Orders</a></p>
+  </div>
+</body>
+</html>

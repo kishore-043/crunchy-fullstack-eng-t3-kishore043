@@ -1,0 +1,39 @@
+{
+  "name": "crunchy-fullstack-eng-t3-kishore043",
+  "version": "1.0.0",
+  "description": "Payments, and everything that goes wrong - Task 3",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "test": "node --test --test-concurrency=1 tests/*.test.js",
+    "reconcile": "node scripts/reconcile.js",
+    "reconcile:demo": "node scripts/reconcile.js --demo",
+    "replay-webhook": "node scripts/replay-webhook.js"
+  },
+  "keywords": [
+    "payments",
+    "stripe",
+    "webhooks",
+    "idempotency",
+    "reconciliation",
+    "state-machine"
+  ],
+  "author": "Kishore T",
+  "license": "ISC",
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "mongoose": "^8.12.1",
+    "pino": "^9.6.0",
+    "pino-http": "^10.4.0",
+    "stripe": "^17.7.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^11.4.0",
+    "nodemon": "^3.1.9",
+    "supertest": "^7.0.0"
+  }
+}

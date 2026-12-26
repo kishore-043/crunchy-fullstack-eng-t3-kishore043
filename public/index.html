@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crunchy Payments — Test Checkout</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 820px; margin: 40px auto; padding: 0 20px; color: #111827; background: #f9fafb; }
+    h1, h2 { margin-bottom: 8px; }
+    .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 20px; margin-bottom: 20px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+    .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+    input, select { padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; }
+    button { padding: 9px 16px; border: none; border-radius: 6px; background: #4f46e5; color: white; font-weight: 600; cursor: pointer; }
+    button:hover { background: #4338ca; }
+    button.danger { background: #dc2626; }
+    button.danger:hover { background: #b91c1c; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; text-transform: uppercase; }
+    .status-created { background: #e5e7eb; color: #374151; }
+    .status-pending { background: #fef3c7; color: #92400e; }
+    .status-paid { background: #d1fae5; color: #065f46; }
+    .status-failed { background: #fee2e2; color: #991b1b; }
+    .status-refunded { background: #dbeafe; color: #1e40af; }
+    .muted { color: #6b7280; font-size: 13px; }
+    pre { background: #111827; color: #f3f4f6; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Crunchy Payments (Stripe Test Mode)</h1>
+  <p class="muted">Server-side order pricing · Webhook-authoritative state · Idempotency · Refund flow</p>
+
+  <div class="card">
+    <h2>1. Create Order &amp; Checkout</h2>
+    <div class="row">
+      <input id="email" type="email" value="customer@example.com" placeholder="Customer email" />
+      <select id="productSelect"></select>
+      <input id="qty" type="number" min="1" max="10" value="1" style="width: 70px;" />
+      <button id="checkoutBtn">Pay with Stripe (Test Mode)</button>
+    </div>
+    <p id="checkoutStatus" class="muted" style="margin-top: 10px;"></p>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content: space-between; margin-top: 0;">
+      <h2 style="margin: 0;">2. Orders &amp; Payment State Machine</h2>
+      <button id="refreshBtn" style="background: #374151;">Refresh Orders</button>
+    </div>
+    <div id="ordersList" style="margin-top: 14px;">Loading...</div>
+  </div>
+
+  <script>
+    const productSelect = document.getElementById("productSelect");
+    const ordersList = document.getElementById("ordersList");
+    const checkoutStatus = document.getElementById("checkoutStatus");
+
+    async function loadProducts() {
+      const res = await fetch("/api/v1/products");
+      const { data } = await res.json();
+      productSelect.innerHTML = data
+        .map((p) => `<option value="${p.id}">${p.name} — $${(p.unitAmount / 100).toFixed(2)}</option>`)
+        .join("");
+    }
+
+    async function loadOrders() {
+      const res = await fetch("/api/v1/orders");
+      const { data } = await res.json();
+      if (!data.length) {
+        ordersList.innerHTML = `<p class="muted">No orders yet.</p>`;
+        return;
+      }
+      ordersList.innerHTML = data
+        .map((o) => `
+          <div style="border-top: 1px solid #e5e7eb; padding: 12px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+            <div>
+              <strong>Order ${o._id}</strong>
+              <span class="badge status-${o.status}">${o.status}</span>
+              <div class="muted">${o.customerEmail} · $${(o.amount / 100).toFixed(2)} ${o.currency.toUpperCase()} · Transitions: ${o.stateChangeCount}</div>
+            </div>
+            <div>
+              ${o.status === "paid" ? `<button class="danger" onclick="refundOrder('${o._id}')">Refund</button>` : ""}
+              ${o.status === "pending" && o.checkoutUrl ? `<a href="${o.checkoutUrl}" style="font-size:13px;">Resume Checkout</a>` : ""}
+            </div>
+          </div>
+        `)
+        .join("");
+    }
+
+    async function refundOrder(orderId) {
+      const res = await fetch(`/api/v1/orders/${orderId}/refund`, { method: "POST" });
+      const json = await res.json();
+      alert(json.success ? "Order refunded!" : `Refund rejected: ${json.error?.message}`);
+      await loadOrders();
+    }
+    window.refundOrder = refundOrder;
+
+    document.getElementById("checkoutBtn").addEventListener("click", async () => {
+      checkoutStatus.textContent = "Creating server-side order...";
+      const email = document.getElementById("email").value;
+      const productId = productSelect.value;
+      const quantity = Number(document.getElementById("qty").value);
+
+      const orderRes = await fetch("/api/v1/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customerEmail: email, items: [{ productId, quantity }] }),
+      });
+      const orderJson = await orderRes.json();
+      if (!orderJson.success) {
+        checkoutStatus.textContent = `Order error: ${orderJson.error?.message}`;
+        return;
+      }
+
+      checkoutStatus.textContent = "Creating Stripe Checkout Session...";
+      const checkoutRes = await fetch(`/api/v1/orders/${orderJson.data._id}/checkout`, { method: "POST" });
+      const checkoutJson = await checkoutRes.json();
+      if (!checkoutJson.success) {
+        checkoutStatus.textContent = `Checkout error: ${checkoutJson.error?.message}`;
+        await loadOrders();
+        return;
+      }
+
+      window.location.href = checkoutJson.data.checkoutUrl;
+    });
+
+    document.getElementById("refreshBtn").addEventListener("click", loadOrders);
+
+    loadProducts();
+    loadOrders();
+  </script>
+</body>
+</html>

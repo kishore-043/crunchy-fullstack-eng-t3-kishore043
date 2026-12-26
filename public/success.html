@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Payment Status — Crunchy Payments</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 640px; margin: 60px auto; padding: 0 20px; color: #111827; }
+    .box { border: 1px solid #e5e7eb; border-radius: 10px; padding: 24px; background: #fff; }
+    .muted { color: #6b7280; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1 id="heading">Confirming Payment with Server...</h1>
+    <p id="details" class="muted">
+      This redirect page NEVER marks your order paid on its own. It polls our server until the cryptographically verified Stripe webhook settles the order.
+    </p>
+    <p><a href="/">Back to Checkout Home</a></p>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const orderId = params.get("order_id");
+    const heading = document.getElementById("heading");
+    const details = document.getElementById("details");
+
+    async function pollOrderStatus(attempt = 1) {
+      if (!orderId) {
+        heading.textContent = "Missing Order Reference";
+        return;
+      }
+
+      const res = await fetch(`/api/v1/orders/${orderId}`);
+      const json = await res.json();
+
+      if (!json.success) {
+        heading.textContent = "Order Not Found";
+        return;
+      }
+
+      const order = json.data.order;
+      if (order.status === "paid") {
+        heading.textContent = "Payment Confirmed!";
+        details.textContent = `Order ${order._id} is officially PAID ($${(order.amount / 100).toFixed(2)} ${order.currency.toUpperCase()}) via verified webhook.`;
+        return;
+      }
+
+      if (order.status === "failed") {
+        heading.textContent = "Payment Failed";
+        details.textContent = `Order ${order._id} was marked failed by the gateway.`;
+        return;
+      }
+
+      heading.textContent = `Status: ${order.status.toUpperCase()} (Waiting for webhook...)`;
+      if (attempt < 15) {
+        setTimeout(() => pollOrderStatus(attempt + 1), 2000);
+      } else {
+        details.textContent = "Webhook has not arrived yet. Your order remains pending and will reconcile automatically.";
+      }
+    }
+
+    pollOrderStatus();
+  </script>
+</body>
+</html>
